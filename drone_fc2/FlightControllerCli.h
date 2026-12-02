@@ -1,16 +1,12 @@
 #ifndef DRONE_FLIGHT_CONTROLLER_CLI_H
 #define DRONE_FLIGHT_CONTROLLER_CLI_H
 
-// Commands typed in the Serial Monitor (115200 baud, line ending "New Line").
-// Part of FlightController: included at the end of FlightController.h.
-
 #include "FlightController.h"
 #include "MathUtil.h"
 #include "TextUtil.h"
 
 namespace fccli_detail
 {
-
 constexpr float PERCENT = 100.0f;
 constexpr int32_t MOTOR_NUMBER_MIN = 1;
 constexpr int32_t MOTOR_NUMBER_MAX = 4;
@@ -20,8 +16,7 @@ struct GainParam
     const char* name;
     float* value;
 };
-
-} // namespace fccli_detail
+}
 
 inline void FlightController::handleSerial()
 {
@@ -52,7 +47,6 @@ inline void FlightController::handleSerial()
             }
             else
             {
-                // drop '\r' or characters beyond the line length
             }
             more = (Serial.available() > 0);
         }
@@ -69,7 +63,6 @@ inline void FlightController::runCommand(char* line)
 
     if (count == 0U)
     {
-        // empty line
     }
     else if (text::equals(cmd, "help"))
     {
@@ -302,7 +295,6 @@ inline void FlightController::printStatus() const
     m_powerTest.printStatusLine();
 }
 
-// "name:value,name:value" format for the Arduino IDE Serial Plotter
 inline void FlightController::printLog() const
 {
     const MotorOutputs& m = (m_dryThrottle > 0.0f) ? m_mixOut : m_motors.outputs();
@@ -313,4 +305,4 @@ inline void FlightController::printLog() const
         static_cast<double>(m[2] * fccli_detail::PERCENT), static_cast<double>(m[3] * fccli_detail::PERCENT));
 }
 
-#endif // DRONE_FLIGHT_CONTROLLER_CLI_H
+#endif

@@ -9,17 +9,13 @@
 #include "Protocol.h"
 #include "config.h"
 
-// ============================================================
-//  WiFi Access Point + UDP: receives Command, sends Telemetry
-// ============================================================
 class Radio
 {
 public:
     bool begin();
     IPAddress ip() const;
-    float txPowerDbm() const; // current WiFi transmit power (dBm)
+    float txPowerDbm() const;
 
-    // Call every loop: reads pending packets, keeps the newest valid one
     void poll(uint32_t nowMs);
 
     bool linkOk(uint32_t nowMs) const;
@@ -41,30 +37,22 @@ private:
     bool m_hasRx = false;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace radio_detail
 {
-
 constexpr float QUARTER_DBM_PER_DBM = 4.0f;
-
-} // namespace radio_detail
+}
 
 inline bool Radio::begin()
 {
     static_cast<void>(WiFi.mode(WIFI_AP));
-    //create network "XIAO-Drone", password "drone1234", channel "6", hidden "0", max clien "2"
     bool ok = WiFi.softAP(cfg::WIFI_SSID, cfg::WIFI_PASS, cfg::WIFI_CHANNEL, cfg::WIFI_HIDDEN,
                           cfg::WIFI_MAX_CLIENTS);
     if (ok)
     {
-        // Power must be set AFTER the AP is up, otherwise it has no effect
         if (!WiFi.setTxPower(static_cast<wifi_power_t>(cfg::WIFI_TX_POWER_QUARTER_DBM)))
         {
             Serial.println("Warning: could not set WiFi power, using default");
         }
-        // Keep WiFi awake: lower command latency (at the cost of more power)
         static_cast<void>(WiFi.setSleep(false));
         ok = (m_udp.begin(cfg::UDP_PORT) != 0U);
     }
@@ -84,7 +72,6 @@ inline float Radio::txPowerDbm() const
 
 inline void Radio::poll(const uint32_t nowMs)
 {
-    // Read 1 extra byte to detect oversized packets
     std::array<uint8_t, proto::CMD_SIZE + 1U> buffer{};
     bool more = true;
 
@@ -96,12 +83,11 @@ inline void Radio::poll(const uint32_t nowMs)
             const int length = m_udp.read(buffer.data(), buffer.size());
             const IPAddress ip = m_udp.remoteIP();
             const uint16_t port = m_udp.remotePort();
-            m_udp.flush(); // drop the rest of the packet, ready for the next one
+            m_udp.flush();
 
             proto::Command command{};
             const bool valid = (length == static_cast<int>(proto::CMD_SIZE)) &&
                                proto::decodeCommand(buffer.data(), proto::CMD_SIZE, command);
-            // UDP may reorder: drop late old packets. After a link loss, accept from scratch.
             const bool fresh = (!linkOk(nowMs)) || proto::isNewerSeq(command.seq, m_command.seq);
 
             if (!valid)
@@ -119,7 +105,6 @@ inline void Radio::poll(const uint32_t nowMs)
             }
             else
             {
-                // old packet: ignore
             }
         }
     }
@@ -162,4 +147,4 @@ inline uint32_t Radio::badCount() const
     return m_badCount;
 }
 
-#endif // DRONE_RADIO_H
+#endif

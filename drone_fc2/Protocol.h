@@ -4,79 +4,52 @@
 #include <cstddef>
 #include <cstdint>
 
-// ============================================================
-//  UDP protocol between app and drone (little-endian)
-//  App -> drone: Command, 13 bytes, sent steadily 50 times/s
-//  Drone -> app: Telemetry, 14 bytes, 10 times/s, sent back to the IP:port the Command came from
-//
-//  Command:   [0] magic 0xA5  [1] flags (bit0 ARM, bit1 STOP, bit2 MOTOR TEST,
-//             bits4-7 motor-test mask M1..M4)  [2-3] seq u16
-//             [4-5] roll i16  [6-7] pitch i16  [8-9] yaw i16   [10-11] throttle u16
-//             [12] XOR of bytes 0..11
-//  Telemetry: [0] magic 0x5A  [1] state  [2-3] seq u16  [4-5] roll×10 i16
-//             [6-7] pitch×10 i16  [8-9] battery mV u16  [10] flags (bit0 low battery,
-//             bit1 MPU not found, bit2 gyro calibrating, bit3 motor test running)
-//             [11-12] chip temperature °C×10 i16 (-32768 = unknown)  [13] XOR of bytes 0..12
-//
-//  Each field is encoded/decoded by hand (no struct-to-bytes casts),
-//  so the result does not depend on compiler padding or endianness.
-// ============================================================
 namespace proto
 {
-
 constexpr size_t CMD_SIZE = 13U;
 constexpr size_t TEL_SIZE = 14U;
-constexpr int16_t TEL_TEMP_UNKNOWN = -32768; // temperature not read yet
+constexpr int16_t TEL_TEMP_UNKNOWN = -32768;
 
 struct Command
 {
-    bool arm = false;       // request to arm. Must go false -> true to arm
-    bool stop = false;      // emergency stop
-    uint16_t seq = 0U;      // +1 per packet
-    int16_t roll = 0;       // -1000..1000, + = move RIGHT
-    int16_t pitch = 0;      // -1000..1000, + = move FORWARD
-    int16_t yaw = 0;        // -1000..1000, + = turn RIGHT
-    uint16_t throttle = 0U; // 0..1000 (also the power of a motor test)
-    bool motorTest = false; // ground test from the app: spin motors without IMU / arming
-    uint8_t testMask = 0U;  // bit0..3 = M1..M4 to spin during the motor test
+    bool arm = false;
+    bool stop = false;
+    uint16_t seq = 0U;
+    int16_t roll = 0;
+    int16_t pitch = 0;
+    int16_t yaw = 0;
+    uint16_t throttle = 0U;
+    bool motorTest = false;
+    uint8_t testMask = 0U;
 };
 
 struct Telemetry
 {
-    uint8_t state = 0U; // 0 DISARMED, 1 ARMED, 2 FAILSAFE, 3 ERROR
+    uint8_t state = 0U;
     uint16_t seq = 0U;
-    int16_t roll10 = 0;  // roll angle × 10 (deg)
-    int16_t pitch10 = 0; // pitch angle × 10 (deg)
+    int16_t roll10 = 0;
+    int16_t pitch10 = 0;
     uint16_t vbatMv = 0U;
     bool lowBattery = false;
-    bool imuMissing = false;               // MPU6500 not found (arming blocked)
-    bool imuCalibrating = false;           // gyro calibrating (arming blocked)
-    bool motorTest = false;                // app motor test is spinning motors
-    int16_t chipTemp10 = TEL_TEMP_UNKNOWN; // chip temperature × 10 (°C)
+    bool imuMissing = false;
+    bool imuCalibrating = false;
+    bool motorTest = false;
+    int16_t chipTemp10 = TEL_TEMP_UNKNOWN;
 };
 
-// Returns true if [buffer] (exactly CMD_SIZE bytes) is a valid packet.
 bool decodeCommand(const uint8_t* buffer, size_t length, Command& out);
 
-// Writes the packet into [buffer]; returns bytes written (0 if the buffer is too small).
 size_t encodeTelemetry(const Telemetry& telemetry, uint8_t* buffer, size_t capacity);
 
-// true if sequence [candidate] is newer than [reference] (handles 65535 -> 0 wrap).
 bool isNewerSeq(uint16_t candidate, uint16_t reference);
 
 uint8_t xorChecksum(const uint8_t* data, size_t count);
+}
 
-} // namespace proto
-
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace proto
 {
-
 namespace detail
 {
-
 constexpr uint8_t CMD_MAGIC = 0xA5U;
 constexpr uint8_t TEL_MAGIC = 0x5AU;
 constexpr uint8_t FLAG_ARM = 0x01U;
@@ -95,7 +68,6 @@ constexpr uint32_t U16_MASK = 0xFFFFU;
 constexpr uint32_t I16_SIGN_BIT = 0x8000U;
 constexpr int32_t U16_RANGE = 0x10000;
 
-// Field offsets in the Command packet
 constexpr size_t CMD_OFS_MAGIC = 0U;
 constexpr size_t CMD_OFS_FLAGS = 1U;
 constexpr size_t CMD_OFS_SEQ = 2U;
@@ -105,7 +77,6 @@ constexpr size_t CMD_OFS_YAW = 8U;
 constexpr size_t CMD_OFS_THROTTLE = 10U;
 constexpr size_t CMD_OFS_CHECKSUM = CMD_SIZE - 1U;
 
-// Field offsets in the Telemetry packet
 constexpr size_t TEL_OFS_MAGIC = 0U;
 constexpr size_t TEL_OFS_STATE = 1U;
 constexpr size_t TEL_OFS_SEQ = 2U;
@@ -140,11 +111,9 @@ inline void writeU16(uint8_t* buffer, const size_t offset, const uint16_t value)
 
 inline void writeI16(uint8_t* buffer, const size_t offset, const int16_t value)
 {
-    // Signed -> unsigned 16-bit (two's complement), well defined by the C++ standard
     writeU16(buffer, offset, static_cast<uint16_t>(value));
 }
-
-} // namespace detail
+}
 
 inline uint8_t xorChecksum(const uint8_t* data, const size_t count)
 {
@@ -223,7 +192,6 @@ inline bool isNewerSeq(const uint16_t candidate, const uint16_t reference)
         (static_cast<uint32_t>(candidate) - static_cast<uint32_t>(reference)) & detail::U16_MASK;
     return (diff != 0U) && (diff < detail::SEQ_HALF_RANGE);
 }
+}
 
-} // namespace proto
-
-#endif // DRONE_PROTOCOL_H
+#endif

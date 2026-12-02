@@ -3,14 +3,11 @@
 
 #include "config.h"
 
-// ============================================================
-//  Battery voltage via a 2 × 100 kΩ divider (midpoint -> D10)
-// ============================================================
 class Battery
 {
 public:
     void begin();
-    void update(); // call ~10 times per second
+    void update();
     float volts() const;
     bool isLow() const;
 
@@ -19,18 +16,13 @@ private:
     bool m_first = true;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace battery_detail
 {
-
 constexpr uint8_t ADC_RESOLUTION_BITS = 12U;
 constexpr uint32_t SAMPLES = 4U;
 constexpr float MV_PER_V = 1000.0f;
 constexpr float SMOOTHING = 0.2f;
-
-} // namespace battery_detail
+}
 
 inline void Battery::begin()
 {
@@ -68,4 +60,4 @@ inline bool Battery::isLow() const
     return m_volts < cfg::VBAT_LOW;
 }
 
-#endif // DRONE_BATTERY_H
+#endif

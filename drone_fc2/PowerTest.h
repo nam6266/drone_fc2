@@ -10,23 +10,6 @@
 #include "TextUtil.h"
 #include "config.h"
 
-// ============================================================
-//  Power / motor bench test.          !!! REMOVE THE PROPS !!!
-//
-//  Finds out how far the battery voltage drops while the motors run, and at which power the XIAO resets.
-//  A test = 1 idle row (motors OFF) + up to PTEST_MAX_STEPS power steps.
-//  Each step: ramp to the power -> wait PTEST_SETTLE_MS -> measure the battery every control loop (500 Hz).
-//  Per step it records the average (real voltage), minimum and maximum (spikes / noise).
-//
-//  Runs only while DISARMED. The FlightController owns the motors: it calls update() every loop
-//  while isRunning() and writes the returned outputs. Started by:
-//    - Serial: "ptest step / hold / auto / idle"
-//    - holding the BOOT button for PTEST_BUTTON_HOLD_MS (battery only, no USB needed)
-//  Results stay in RAM until the next reset ("ptest report").
-//  If the XIAO resets during a test, the next boot reports the step that was running (ResetRecord.h).
-// ============================================================
-
-// Voltage statistics over a time window
 class VoltageWindow
 {
 public:
@@ -47,36 +30,30 @@ private:
 class PowerTest
 {
 public:
-    // Call once in setup(), after Serial is running: reads the reset record.
     void begin();
 
     bool isRunning() const;
 
-    // Every control loop while isRunning(): advances the test, fills [out] with the motor outputs.
     void update(float dt, uint32_t nowMs, MotorOutputs& out);
 
-    // Stops at once (the FlightController writes 0 to the motors on its next loop).
     void stop(const char* reason);
 
-    // Serial "ptest ..." (tokens[0] = "ptest"). [canStart] = false: no new test may start
-    // (not DISARMED, other motor test running...); report / cutoff / stop still work.
     void runCommand(const text::Tokens& tokens, size_t count, uint32_t nowMs, bool canStart);
 
-    // Automatic test (BOOT button). Returns true if it started.
     bool startAuto(uint32_t nowMs);
 
     void printStatusLine() const;
-    void printBootInfo() const; // "previous test interrupted" message, if any
+    void printBootInfo() const;
     static void printHelp();
 
 private:
     enum class Phase : uint8_t
     {
         Off = 0U,
-        IdleMeasure = 1U, // motors off, measuring the resting voltage
-        Ramp = 2U,        // power moving towards the step target
-        Settle = 3U,      // target reached, waiting before measuring
-        Measure = 4U      // collecting samples
+        IdleMeasure = 1U,
+        Ramp = 2U,
+        Settle = 3U,
+        Measure = 4U
     };
 
     enum class Outcome : uint8_t
@@ -90,14 +67,14 @@ private:
 
     struct Step
     {
-        uint8_t mask = 0U; // bit0 = M1 ... bit3 = M4
+        uint8_t mask = 0U;
         uint8_t percent = 0U;
         uint32_t holdMs = 0U;
     };
 
     struct Result
     {
-        uint8_t mask = 0U; // 0 = idle row (motors off)
+        uint8_t mask = 0U;
         uint8_t percent = 0U;
         float avgV = 0.0f;
         float minV = 0.0f;
@@ -109,7 +86,7 @@ private:
     static constexpr float PERCENT = 100.0f;
     static constexpr float MV_PER_V = 1000.0f;
     static constexpr float AT_TARGET_EPS = 0.001f;
-    static constexpr uint32_t LIVE_CHECK_MIN_SAMPLES = 100U; // ~0.2 s at 500 Hz before a live abort
+    static constexpr uint32_t LIVE_CHECK_MIN_SAMPLES = 100U;
     static constexpr uint32_t ONE_BIT = 1U;
     static constexpr uint8_t ALL_MOTORS_MASK = 0x0FU;
     static constexpr uint32_t MS_PER_S = 1000U;
@@ -161,13 +138,9 @@ private:
 
     bool m_interrupted = false;
     resetlog::Record m_interruptedRecord{};
+    esp_reset_reason_t m_resetReason = ESP_RST_UNKNOWN;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
-
-// ---------- VoltageWindow ----------
 inline void VoltageWindow::reset()
 {
     m_count = 0U;
@@ -217,9 +190,9 @@ inline uint32_t VoltageWindow::count() const
     return m_count;
 }
 
-// ---------- PowerTest: public ----------
 inline void PowerTest::begin()
 {
+    m_resetReason = esp_reset_reason();
     m_interrupted = resetlog::takeInterrupted(m_interruptedRecord);
     printBootInfo();
 }
@@ -270,7 +243,6 @@ inline void PowerTest::update(const float dt, const uint32_t nowMs, MotorOutputs
                     m_window.add(readBatteryVolts());
                     if ((m_window.count() >= LIVE_CHECK_MIN_SAMPLES) && (m_window.average() < m_abortAvgV))
                     {
-                        // do not wait for the end of a long step when the voltage is already too low
                         finishStep(nowMs);
                     }
                     else if (phaseMs >= m_steps[m_stepIndex].holdMs)
@@ -279,7 +251,6 @@ inline void PowerTest::update(const float dt, const uint32_t nowMs, MotorOutputs
                     }
                     else
                     {
-                        // keep measuring
                     }
                     break;
                 case Phase::Off:
@@ -288,7 +259,7 @@ inline void PowerTest::update(const float dt, const uint32_t nowMs, MotorOutputs
             }
         }
     }
-    out = m_level; // all zero once the test has finished
+    out = m_level;
 }
 
 inline void PowerTest::stop(const char* reason)
@@ -342,7 +313,7 @@ inline void PowerTest::runCommand(const text::Tokens& tokens, const size_t count
     }
     else if (text::equals(sub, "idle"))
     {
-        m_stepCount = 0U; // idle row only
+        m_stepCount = 0U;
         startTest(nowMs);
     }
     else
@@ -399,12 +370,11 @@ inline void PowerTest::printHelp()
         "  motors: digits 1-4 (1234 = all, 13 = M1 + M3) or 'all'");
 }
 
-// ---------- PowerTest: test engine ----------
 inline void PowerTest::startTest(const uint32_t nowMs)
 {
     m_resultCount = 0U;
     m_stepIndex = 0U;
-    m_interrupted = false; // a new test replaces the old "interrupted" information
+    m_interrupted = false;
     m_outcome = Outcome::Running;
     m_reason = "";
     m_testStartMs = nowMs;
@@ -535,8 +505,6 @@ inline bool PowerTest::buildRamp(const uint8_t mask, const int32_t fromPct, cons
     return ok;
 }
 
-// ---------- PowerTest: commands ----------
-// ptest step <motors> <from%> <to%> <inc%> [holdMs]
 inline void PowerTest::cmdStep(const text::Tokens& tokens, const size_t count, const uint32_t nowMs)
 {
     int32_t fromPct = 0;
@@ -571,7 +539,6 @@ inline void PowerTest::cmdStep(const text::Tokens& tokens, const size_t count, c
     }
 }
 
-// ptest hold <motors> <power%> <seconds>
 inline void PowerTest::cmdHold(const text::Tokens& tokens, const size_t count, const uint32_t nowMs)
 {
     int32_t pct = 0;
@@ -614,10 +581,10 @@ inline void PowerTest::cmdCutoff(const char* arg)
                   static_cast<double>(m_abortAvgV));
 }
 
-// ---------- PowerTest: output ----------
 inline void PowerTest::printReport() const
 {
     Serial.println("\n===== POWER TEST REPORT =====");
+    Serial.printf("Why the XIAO last restarted: %s\n", resetlog::reasonText(m_resetReason));
     printBootInfo();
     if (m_resultCount == 0U)
     {
@@ -652,7 +619,6 @@ inline void PowerTest::printResultRow(const size_t index) const
                   static_cast<double>(r.maxV - r.minV), static_cast<unsigned long>(r.samples));
 }
 
-// Plain-language hints from the numbers
 inline void PowerTest::printVerdict() const
 {
     if (m_resultCount > 1U)
@@ -703,7 +669,6 @@ inline void PowerTest::printVerdict() const
     }
 }
 
-// "idle", "1234", "13". [padded] = fill up to 6 characters (table column)
 inline void PowerTest::printMask(const uint8_t mask, const bool padded)
 {
     size_t printed = 0U;
@@ -729,7 +694,6 @@ inline void PowerTest::printMask(const uint8_t mask, const bool padded)
     }
 }
 
-// "1234", "13", "2" or "all" -> bit mask (bit0 = M1). 0 = invalid.
 inline uint8_t PowerTest::parseMask(const char* s)
 {
     uint32_t mask = 0U;
@@ -745,7 +709,7 @@ inline uint8_t PowerTest::parseMask(const char* s)
             const int32_t number = static_cast<int32_t>(s[i]) - static_cast<int32_t>('0');
             if ((i == cfg::MOTOR_COUNT) || (number < 1) || (number > static_cast<int32_t>(cfg::MOTOR_COUNT)))
             {
-                ok = false; // too long or not a motor number 1..4
+                ok = false;
             }
             else
             {
@@ -820,4 +784,4 @@ inline const char* PowerTest::phaseName(const Phase phase)
     return name;
 }
 
-#endif // DRONE_POWER_TEST_H
+#endif

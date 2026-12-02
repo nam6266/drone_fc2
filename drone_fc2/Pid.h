@@ -4,12 +4,6 @@
 #include "MathUtil.h"
 #include "config.h"
 
-// ============================================================
-//  Single-axis PID
-//  - I is clamped (anti-windup) and can be paused
-//  - D acts on the MEASUREMENT (not the error) -> no kick when the setpoint changes
-//  - D is low-pass filtered because differentiation amplifies vibration noise
-// ============================================================
 class Pid
 {
 public:
@@ -19,7 +13,6 @@ public:
     float update(float setpoint, float measured, float dt, bool integrate);
     void reset();
 
-    // Last computed terms (for debugging while tuning)
     float pTerm() const;
     float iTerm() const;
     float dTerm() const;
@@ -38,9 +31,6 @@ private:
     bool m_first = true;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 inline void Pid::setGains(const float kp, const float ki, const float kd)
 {
     m_kp = kp;
@@ -103,4 +93,4 @@ inline float Pid::dTerm() const
     return m_dTerm;
 }
 
-#endif // DRONE_PID_H
+#endif

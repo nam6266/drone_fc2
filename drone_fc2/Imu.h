@@ -10,45 +10,31 @@
 #include "MathUtil.h"
 #include "config.h"
 
-// ============================================================
-//  MPU6500 (GY-521 module) – direct register access + complementary filter
-//  Sign convention (module X arrow points to the nose, chip facing up):
-//    roll  > 0 : banked RIGHT (right side down)
-//    pitch > 0 : NOSE DOWN
-//    rollRate > 0 : roll increasing,  pitchRate > 0 : pitch increasing
-//    yawRate  > 0 : nose turning LEFT (counter-clockwise seen from above)
-// ============================================================
 class Imu
 {
 public:
-    // Result of one gyro-calibration step (see stepCalibration)
     enum class CalibStep : uint8_t
     {
-        Running = 0U,  // still collecting samples
-        Done = 1U,     // offsets stored, IMU ready to fly
-        Moving = 2U,   // board moved/vibrated: call startCalibration() again
-        ReadError = 3U // I2C read failed: sensor lost
+        Running = 0U,
+        Done = 1U,
+        Moving = 2U,
+        ReadError = 3U
     };
 
-    // Start the I2C bus. Call once at startup.
     void initBus();
 
-    // Wake up and configure the sensor. Returns false if it does not answer.
-    // Safe to call again and again (the flight controller retries every second).
     bool detect();
 
-    // Non-blocking gyro calibration: call startCalibration() once, then stepCalibration()
-    // once per control loop (one sample each). Keep the board STILL for ~2 s.
     void startCalibration();
     CalibStep stepCalibration();
 
     bool update(float dt);
 
-    float roll() const;      // degrees, filtered
-    float pitch() const;     // degrees, filtered
-    float rollRate() const;  // deg/s
-    float pitchRate() const; // deg/s
-    float yawRate() const;   // deg/s
+    float roll() const;
+    float pitch() const;
+    float rollRate() const;
+    float pitchRate() const;
+    float yawRate() const;
 
 private:
     static constexpr size_t AXES = 3U;
@@ -72,20 +58,15 @@ private:
     float m_pitchByGravity = 0.0f;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace imu_detail
 {
-
 constexpr uint8_t MPU_I2C_ADDR = 0x68U;
 
-// MPU6500 registers
-constexpr uint8_t MPU_REG_CONFIG = 0x1AU;        // gyro filter
-constexpr uint8_t MPU_REG_GYRO_CONFIG = 0x1BU;   // gyro range
-constexpr uint8_t MPU_REG_ACCEL_CONFIG = 0x1CU;  // accel range
-constexpr uint8_t MPU_REG_ACCEL_CONFIG2 = 0x1DU; // accel filter
-constexpr uint8_t MPU_REG_ACCEL_XOUT_H = 0x3BU;  // start of the 14-byte data block
+constexpr uint8_t MPU_REG_CONFIG = 0x1AU;
+constexpr uint8_t MPU_REG_GYRO_CONFIG = 0x1BU;
+constexpr uint8_t MPU_REG_ACCEL_CONFIG = 0x1CU;
+constexpr uint8_t MPU_REG_ACCEL_CONFIG2 = 0x1DU;
+constexpr uint8_t MPU_REG_ACCEL_XOUT_H = 0x3BU;
 constexpr uint8_t MPU_REG_PWR_MGMT_1 = 0x6BU;
 constexpr uint8_t MPU_REG_WHO_AM_I = 0x75U;
 
@@ -95,15 +76,14 @@ constexpr uint8_t VAL_DLPF_41HZ = 0x03U;
 constexpr uint8_t VAL_GYRO_500DPS = 0x08U;
 constexpr uint8_t VAL_ACCEL_4G = 0x08U;
 
-constexpr float GYRO_LSB_PER_DPS = 65.5f; // ±500 dps
-constexpr float ACC_LSB_PER_G = 8192.0f;  // ±4 g
+constexpr float GYRO_LSB_PER_DPS = 65.5f;
+constexpr float ACC_LSB_PER_G = 8192.0f;
 
 constexpr uint8_t DATA_BLOCK_SIZE = 14U;
 constexpr uint32_t WAKE_UP_DELAY_MS = 100U;
-constexpr uint32_t CALIB_SAMPLES = 1000U; // one per 2 ms control loop -> ~2 s
-constexpr double CALIB_MAX_STD_DPS = 2.0; // more jitter -> being held/vibrating
+constexpr uint32_t CALIB_SAMPLES = 1000U;
+constexpr double CALIB_MAX_STD_DPS = 2.0;
 
-// Combine 2 bytes (high byte first) into a signed 16-bit value
 constexpr uint32_t BYTE_MASK = 0xFFU;
 constexpr uint32_t BITS_PER_BYTE = 8U;
 constexpr uint32_t I16_SIGN_BIT = 0x8000U;
@@ -117,14 +97,13 @@ inline int16_t toInt16(const int high, const int low)
         (raw >= I16_SIGN_BIT) ? (static_cast<int32_t>(raw) - U16_RANGE) : static_cast<int32_t>(raw);
     return static_cast<int16_t>(value);
 }
-
-} // namespace imu_detail
+}
 
 inline void Imu::initBus()
 {
     static_cast<void>(Wire.begin(static_cast<int>(cfg::PIN_SDA), static_cast<int>(cfg::PIN_SCL)));
     static_cast<void>(Wire.setClock(cfg::I2C_CLOCK_HZ));
-    Wire.setTimeOut(cfg::I2C_TIMEOUT_MS); // a missing/stuck sensor must not freeze the loop
+    Wire.setTimeOut(cfg::I2C_TIMEOUT_MS);
 }
 
 inline bool Imu::detect()
@@ -135,7 +114,7 @@ inline bool Imu::detect()
     if (who != imu_detail::INVALID_REGISTER)
     {
         delay(imu_detail::WAKE_UP_DELAY_MS);
-        Serial.printf("MPU WHO_AM_I = 0x%02X\n", static_cast<unsigned>(who)); // MPU6500 = 0x70
+        Serial.printf("MPU WHO_AM_I = 0x%02X\n", static_cast<unsigned>(who));
         writeRegister(imu_detail::MPU_REG_CONFIG, imu_detail::VAL_DLPF_41HZ);
         writeRegister(imu_detail::MPU_REG_GYRO_CONFIG, imu_detail::VAL_GYRO_500DPS);
         writeRegister(imu_detail::MPU_REG_ACCEL_CONFIG, imu_detail::VAL_ACCEL_4G);
@@ -195,7 +174,7 @@ inline Imu::CalibStep Imu::stepCalibration()
         {
             m_gyroOffset = offset;
             m_rate = {};
-            computeGravityAngles(); // start the filter from the current gravity angles
+            computeGravityAngles();
             m_roll = m_rollByGravity;
             m_pitch = m_pitchByGravity;
             result = CalibStep::Done;
@@ -218,7 +197,6 @@ inline bool Imu::update(const float dt)
             m_rate[k] = (static_cast<float>(m_rawGyro[k]) - m_gyroOffset[k]) / imu_detail::GYRO_LSB_PER_DPS;
         }
         computeGravityAngles();
-        // Complementary filter: trust the gyro short-term, gravity long-term
         const float alpha = cfg::IMU_TAU_S / (cfg::IMU_TAU_S + dt);
         m_roll = (alpha * (m_roll + (m_rate[0] * dt))) + ((1.0f - alpha) * m_rollByGravity);
         m_pitch = (alpha * (m_pitch + (m_rate[1] * dt))) + ((1.0f - alpha) * m_pitchByGravity);
@@ -290,7 +268,7 @@ inline bool Imu::readRaw()
                 const int low = Wire.read();
                 m_rawAcc[k] = imu_detail::toInt16(high, low);
             }
-            static_cast<void>(Wire.read()); // temperature (ignored)
+            static_cast<void>(Wire.read());
             static_cast<void>(Wire.read());
             for (size_t k = 0U; k < AXES; ++k)
             {
@@ -313,4 +291,4 @@ inline void Imu::computeGravityAngles()
     m_pitchByGravity = std::atan2(-ax, std::sqrt((ay * ay) + (az * az))) * mathutil::RAD_TO_DEG_F;
 }
 
-#endif // DRONE_IMU_H
+#endif

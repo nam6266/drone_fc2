@@ -5,42 +5,26 @@
 #include <cstddef>
 #include <cstdint>
 
-// ============================================================
-//  String helpers for Serial commands.
-//  Hand-written replacements for strtok / strcmp / atof / atoi (not allowed by MISRA).
-// ============================================================
 namespace text
 {
-
-constexpr size_t MAX_TOKENS = 8U; // "ptest step 1234 10 60 10 1500" = 7 tokens
+constexpr size_t MAX_TOKENS = 8U;
 using Tokens = std::array<const char*, MAX_TOKENS>;
 
-// Splits [line] on spaces (in place: spaces become '\0').
-// [capacity] = buffer size. Returns the number of tokens found (at most MAX_TOKENS).
 size_t split(char* line, size_t capacity, Tokens& tokens);
 
-// Compares two '\0'-terminated strings. nullptr never equals anything.
 bool equals(const char* a, const char* b);
 
-// Decimal number [-]123.456 (no exponent form like 1e-5). false on bad format.
 bool parseFloat(const char* s, float& out);
 
-// Integer [-]123. false on bad format.
 bool parseInt(const char* s, int32_t& out);
+}
 
-} // namespace text
-
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace text
 {
-
 namespace detail
 {
-
-constexpr size_t MAX_STRING_LENGTH = 64U; // loop bound: no command string is longer
-constexpr size_t MAX_DIGITS = 9U;         // avoids overflow while parsing
+constexpr size_t MAX_STRING_LENGTH = 64U;
+constexpr size_t MAX_DIGITS = 9U;
 constexpr int32_t DECIMAL_BASE = 10;
 constexpr double FIRST_DECIMAL_SCALE = 0.1;
 
@@ -53,8 +37,7 @@ inline int32_t digitValue(const char c)
 {
     return static_cast<int32_t>(c) - static_cast<int32_t>('0');
 }
-
-} // namespace detail
+}
 
 inline size_t split(char* line, const size_t capacity, Tokens& tokens)
 {
@@ -79,7 +62,6 @@ inline size_t split(char* line, const size_t capacity, Tokens& tokens)
             }
             else
             {
-                // inside a token, or token limit reached
             }
         }
     }
@@ -103,7 +85,6 @@ inline bool equals(const char* a, const char* b)
         }
         else
         {
-            // same character, continue
         }
     }
     return same;
@@ -130,7 +111,6 @@ inline bool parseFloat(const char* s, float& out)
         }
         else
         {
-            // no sign
         }
 
         while ((i < detail::MAX_STRING_LENGTH) && detail::isDigit(s[i]))
@@ -190,7 +170,6 @@ inline bool parseInt(const char* s, int32_t& out)
     }
     return ok;
 }
+}
 
-} // namespace text
-
-#endif // DRONE_TEXT_UTIL_H
+#endif

@@ -16,15 +16,6 @@
 #include "MathUtil.h"
 #include "config.h"
 
-// ============================================================
-//  Flight controller
-//  Every 500 Hz loop: read IMU -> receive UDP command -> state machine -> cascaded PID -> mixer -> PWM
-//  While DISARMED, bench tests can drive the motors instead: power test ("ptest", BOOT button),
-//  Serial "motor" test, or the app motor test (TEST button).
-//
-//  FlightController.cpp    : loop, state machine, control
-//  FlightControllerCli.cpp : commands typed in the Serial Monitor
-// ============================================================
 class FlightController
 {
 public:
@@ -40,27 +31,23 @@ private:
         Error = 3U
     };
 
-    // MPU6500 status. The XIAO keeps running (WiFi, app, Serial) in every status,
-    // but arming is only allowed when Ready.
     enum class ImuStatus : uint8_t
     {
-        NotFound = 0U,    // no answer on I2C -> retried every IMU_RETRY_MS
-        Calibrating = 1U, // found, measuring gyro offsets (keep still ~2 s)
+        NotFound = 0U,
+        Calibrating = 1U,
         Ready = 2U
     };
 
-    // PID gains – conservative STARTING values, tune in test flights ("set" command)
     struct Gains
     {
-        float angleKp = 4.0f;   // outer loop: 1 deg error -> request 4 deg/s
-        float rateKp = 0.0030f; // inner roll/pitch loop: 1 deg/s error -> 0.3 % power
+        float angleKp = 4.0f;
+        float rateKp = 0.0030f;
         float rateKi = 0.0040f;
         float rateKd = 0.00003f;
-        float yawKp = 0.0020f; // yaw: rate control only
+        float yawKp = 0.0020f;
         float yawKi = 0.0005f;
     };
 
-    // Normalised command: power 0..1, sticks -1..1
     struct Sticks
     {
         float throttle = 0.0f;
@@ -72,7 +59,6 @@ private:
     static constexpr size_t CLI_LINE_SIZE = 64U;
     static constexpr int NO_TEST_MOTOR = -1;
 
-    // ---- FlightController.cpp ----
     void serviceImu(float dt, uint32_t nowMs);
     void loseImu(const char* reason, uint32_t nowMs);
     bool imuReady() const;
@@ -97,7 +83,6 @@ private:
     float tiltDeg() const;
     static const char* stateName(State state);
 
-    // ---- FlightControllerCli.cpp ----
     void handleSerial();
     void runCommand(char* line);
     void cmdSet(const char* name, const char* value);
@@ -122,8 +107,8 @@ private:
 
     State m_state = State::Disarmed;
     ImuStatus m_imuStatus = ImuStatus::NotFound;
-    uint32_t m_imuRetryMs = 0U;        // time of the last detection attempt
-    bool m_imuMissingReported = false; // print "not found" once, not every second
+    uint32_t m_imuRetryMs = 0U;
+    bool m_imuMissingReported = false;
     const char* m_reason = "startup";
 
     uint32_t m_lastUs = 0U;
@@ -133,34 +118,30 @@ private:
     uint32_t m_loopHz = 0U;
     uint32_t m_imuErrors = 0U;
 
-    // Chip temperature
     float m_chipTempC = 0.0f;
     bool m_hasChipTemp = false;
-    uint32_t m_tempReadUs = 0U;  // duration of one read (µs)
-    bool m_tempReadSlow = false; // true: reads are slow -> skip while flying
+    uint32_t m_tempReadUs = 0U;
+    bool m_tempReadSlow = false;
 
-    bool m_prevArmBit = true; // true: the app must send arm=0 first, then 0->1 to arm
-    float m_throttle = 0.0f;  // power in use (0..1)
+    bool m_prevArmBit = true;
+    float m_throttle = 0.0f;
     float m_failsafeStartThrottle = 0.0f;
     uint32_t m_failsafeStartMs = 0U;
     MotorOutputs m_mixOut{};
 
-    // Bench tests (only while DISARMED)
     int m_testMotor = NO_TEST_MOTOR;
     float m_testDuty = 0.0f;
     uint32_t m_testStartMs = 0U;
-    float m_dryThrottle = 0.0f; // > 0: run PID + mixer but do NOT output PWM
+    float m_dryThrottle = 0.0f;
 
-    // Motor test requested by the app
     bool m_appTestActive = false;
-    bool m_appTestBlocked = false; // timed out: wait until the app releases the test
-    float m_appTestLevel = 0.0f;   // current (ramped) power 0..1
+    bool m_appTestBlocked = false;
+    float m_appTestLevel = 0.0f;
     uint32_t m_appTestStartMs = 0U;
 
-    // BOOT button (power test)
     bool m_buttonRaw = false;
     bool m_buttonStable = false;
-    bool m_buttonHandled = false; // this press already started / stopped a power test
+    bool m_buttonHandled = false;
     uint32_t m_buttonChangeMs = 0U;
 
     bool m_logOn = false;
@@ -168,22 +149,17 @@ private:
     size_t m_lineLength = 0U;
 };
 
-// ============================================================
-//  Implementation (header-only: inline definitions)
-// ============================================================
 namespace fc_detail
 {
-
 constexpr float US_TO_S = 1.0e-6f;
-constexpr float CMD_SCALE = 1000.0f; // UDP command: -1000..1000 / 0..1000
+constexpr float CMD_SCALE = 1000.0f;
 constexpr float TELEMETRY_ANGLE_SCALE = 10.0f;
 constexpr float V_TO_MV = 1000.0f;
 constexpr uint32_t RATE_WINDOW_MS = 1000U;
 constexpr float TEMP_SCALE = 10.0f;
-constexpr float TEMP_MIN_C = -100.0f; // limit so that ×10 still fits in int16
+constexpr float TEMP_MIN_C = -100.0f;
 constexpr float TEMP_MAX_C = 200.0f;
 
-// LED blink timing (ms)
 constexpr uint32_t LED_FAILSAFE_HALF_MS = 100U;
 constexpr uint32_t LED_ERROR_HALF_MS = 50U;
 constexpr uint32_t LED_IDLE_PERIOD_MS = 1000U;
@@ -191,31 +167,33 @@ constexpr uint32_t LED_LINKED_ON_MS = 100U;
 constexpr uint32_t LED_UNLINKED_ON_MS = 500U;
 constexpr uint32_t LED_DOUBLE_FLASH_MS = 100U;
 constexpr uint32_t LED_POWER_TEST_HALF_MS =
-    250U; // power test running: 2 Hz blink // IMU not ready: on-off-on, 100 ms each
+    250U;
 
 inline bool blinkPhase(const uint32_t nowMs, const uint32_t halfPeriodMs)
 {
     return ((nowMs / halfPeriodMs) % 2U) == 1U;
 }
+}
 
-} // namespace fc_detail
-
-// ============================================================
-//  Startup
-// ============================================================
 inline void FlightController::begin()
 {
-    const bool motorsOk = m_motors.begin(); // first thing: force all 4 motors to 0
+    const bool motorsOk = m_motors.begin();
+    const bool cpuFreqOk = setCpuFrequencyMhz(cfg::CPU_FREQ_MHZ);
     const uint32_t motorsReadyMs = millis();
     pinMode(cfg::PIN_LED, OUTPUT);
     digitalWrite(cfg::PIN_LED, HIGH);
     Serial.begin(cfg::SERIAL_BAUD);
+#if ARDUINO_USB_CDC_ON_BOOT && ARDUINO_USB_MODE
+    Serial.setTxTimeoutMs(0U);
+#endif
     delay(cfg::STARTUP_DELAY_MS);
     Serial.println("\n=== Drone FC – XIAO ESP32-S3 ===");
     Serial.printf("Motor pins: LOW before setup() (EarlyInit), PWM ready %lu ms after app start\n",
                   static_cast<unsigned long>(motorsReadyMs));
     Serial.printf("Last reset: %s\n", resetlog::reasonText(esp_reset_reason()));
-    m_powerTest.begin(); // reports a power test cut short by this reset
+    Serial.printf("CPU: %lu MHz%s\n", static_cast<unsigned long>(getCpuFrequencyMhz()),
+                  cpuFreqOk ? "" : " (could not change the frequency)");
+    m_powerTest.begin();
     pinMode(cfg::PIN_BOOT_BUTTON, INPUT_PULLUP);
 
     if (!motorsOk)
@@ -225,7 +203,6 @@ inline void FlightController::begin()
     else
     {
         m_battery.begin();
-        // WiFi first: the app can connect even if the MPU is missing or still calibrating
         if (m_radio.begin())
         {
             Serial.printf("WiFi: \"%s\"  password \"%s\"  IP %s  UDP %u\n", cfg::WIFI_SSID, cfg::WIFI_PASS,
@@ -241,7 +218,7 @@ inline void FlightController::begin()
     {
         m_imu.initBus();
         m_imuStatus = ImuStatus::NotFound;
-        m_imuRetryMs = millis() - cfg::IMU_RETRY_MS; // try to find the MPU on the first loop
+        m_imuRetryMs = millis() - cfg::IMU_RETRY_MS;
     }
 
     applyGains();
@@ -249,9 +226,6 @@ inline void FlightController::begin()
     m_lastUs = micros();
 }
 
-// ============================================================
-//  IMU: detect -> calibrate -> ready (never blocks the loop for long)
-// ============================================================
 inline void FlightController::serviceImu(const float dt, const uint32_t nowMs)
 {
     switch (m_imuStatus)
@@ -275,7 +249,6 @@ inline void FlightController::serviceImu(const float dt, const uint32_t nowMs)
                 }
                 else
                 {
-                    // keep retrying quietly
                 }
             }
             break;
@@ -324,13 +297,13 @@ inline void FlightController::loseImu(const char* reason, const uint32_t nowMs)
     Serial.printf("!! %s\n", reason);
     if ((m_state == State::Armed) || (m_state == State::Failsafe))
     {
-        disarm(reason); // no attitude data -> motors off
+        disarm(reason);
     }
     m_dryThrottle = 0.0f;
     m_imuStatus = ImuStatus::NotFound;
     m_imuErrors = 0U;
     m_imuRetryMs = nowMs;
-    m_imuMissingReported = true; // the reason was just printed
+    m_imuMissingReported = true;
 }
 
 inline bool FlightController::imuReady() const
@@ -356,9 +329,6 @@ inline const char* FlightController::imuStatusName(const ImuStatus status)
     return name;
 }
 
-// ============================================================
-//  Main loop
-// ============================================================
 inline void FlightController::loop()
 {
     handleSerial();
@@ -411,9 +381,6 @@ inline void FlightController::loop()
     }
 }
 
-// ============================================================
-//  State machine
-// ============================================================
 inline void FlightController::updateState(const uint32_t nowMs)
 {
     const proto::Command& command = m_radio.command();
@@ -459,7 +426,6 @@ inline void FlightController::updateState(const uint32_t nowMs)
             }
             else
             {
-                // normal flight
             }
             break;
 
@@ -479,7 +445,6 @@ inline void FlightController::updateState(const uint32_t nowMs)
             }
             else
             {
-                // still no link: keep descending
             }
             break;
 
@@ -522,7 +487,6 @@ inline void FlightController::tryArm(const proto::Command& command, const float 
     }
     else
     {
-        // all conditions met
     }
 
     if (why != nullptr)
@@ -559,9 +523,6 @@ inline void FlightController::enterError(const char* reason)
     Serial.printf("!! ERROR: %s\n", reason);
 }
 
-// ============================================================
-//  Control
-// ============================================================
 inline void FlightController::runControl(const float dt, const uint32_t nowMs)
 {
     const proto::Command& command = m_radio.command();
@@ -591,7 +552,7 @@ inline void FlightController::runControl(const float dt, const uint32_t nowMs)
             }
             else
             {
-                sticks.throttle = m_failsafeStartThrottle * remaining; // stay level, power ramps down
+                sticks.throttle = m_failsafeStartThrottle * remaining;
                 fly = true;
             }
             break;
@@ -623,20 +584,16 @@ inline void FlightController::runControl(const float dt, const uint32_t nowMs)
     }
 }
 
-// Cascaded PID + mixer, result stored in m_mixOut
 inline void FlightController::computeMix(const float dt, const Sticks& sticks)
 {
-    // Outer loop (angle): angle error -> desired rotation rate
     const float rollSet = sticks.roll * cfg::MAX_ANGLE_DEG;
     const float pitchSet = sticks.pitch * cfg::MAX_ANGLE_DEG;
     const float rollRateSet =
         mathutil::clamp(m_gains.angleKp * (rollSet - m_imu.roll()), -cfg::MAX_RATE_DPS, cfg::MAX_RATE_DPS);
     const float pitchRateSet =
         mathutil::clamp(m_gains.angleKp * (pitchSet - m_imu.pitch()), -cfg::MAX_RATE_DPS, cfg::MAX_RATE_DPS);
-    // Yaw: stick + = turn right = negative yawRate
     const float yawRateSet = -sticks.yaw * cfg::MAX_YAW_RATE_DPS;
 
-    // Inner loop (rate): rate error -> motor thrust difference
     const bool integrate = sticks.throttle > cfg::THROTTLE_I_ENABLE;
     mixer::AxisCommand axis{};
     axis.roll = m_pidRoll.update(rollRateSet, m_imu.rollRate(), dt, integrate);
@@ -680,7 +637,7 @@ inline void FlightController::runBenchTests(const float dt, const uint32_t nowMs
         {
             Sticks sticks{};
             sticks.throttle = m_dryThrottle;
-            computeMix(dt, sticks); // compute only, no PWM output
+            computeMix(dt, sticks);
         }
         else
         {
@@ -689,9 +646,6 @@ inline void FlightController::runBenchTests(const float dt, const uint32_t nowMs
     }
 }
 
-// Motor test from the app: spins the selected motors at the requested power.
-// No IMU, no arming, no PID – like the Serial "motor" command, but works on battery only.
-// Stops as soon as the app releases the button, the link drops, STOP is pressed or after 15 s.
 inline bool FlightController::runAppMotorTest(const float dt, const uint32_t nowMs)
 {
     const proto::Command& command = m_radio.command();
@@ -744,7 +698,6 @@ inline bool FlightController::runAppMotorTest(const float dt, const uint32_t now
     return run;
 }
 
-// Power test (see PowerTest.h). STOP in the app also stops it.
 inline bool FlightController::runPowerTest(const float dt, const uint32_t nowMs)
 {
     const proto::Command& command = m_radio.command();
@@ -758,15 +711,12 @@ inline bool FlightController::runPowerTest(const float dt, const uint32_t nowMs)
     return true;
 }
 
-// A power test may start only when nothing else is driving the motors
 inline bool FlightController::canStartPowerTest() const
 {
     return (m_state == State::Disarmed) && (!m_appTestActive) && (m_testMotor == NO_TEST_MOTOR) &&
            (m_dryThrottle <= 0.0f);
 }
 
-// BOOT button: hold PTEST_BUTTON_HOLD_MS while DISARMED = start the auto power test;
-// any press while a power test runs = stop it.
 inline void FlightController::handleBootButton(const uint32_t nowMs)
 {
     if (cfg::PTEST_BUTTON_ENABLED)
@@ -790,7 +740,7 @@ inline void FlightController::handleBootButton(const uint32_t nowMs)
         else if (m_buttonStable && (!m_buttonHandled) &&
                  ((nowMs - m_buttonChangeMs) >= cfg::PTEST_BUTTON_HOLD_MS))
         {
-            m_buttonHandled = true; // one action per press
+            m_buttonHandled = true;
             if (canStartPowerTest())
             {
                 static_cast<void>(m_powerTest.startAuto(nowMs));
@@ -802,7 +752,6 @@ inline void FlightController::handleBootButton(const uint32_t nowMs)
         }
         else
         {
-            // no change, still bouncing, or waiting for the hold time
         }
     }
 }
@@ -824,9 +773,6 @@ inline void FlightController::applyGains()
     m_pidYaw.setLimits(cfg::PID_I_LIMIT, cfg::PID_OUT_LIMIT);
 }
 
-// ============================================================
-//  Telemetry / LED / loop rate
-// ============================================================
 inline void FlightController::sendTelemetry()
 {
     proto::Telemetry telemetry{};
@@ -838,7 +784,7 @@ inline void FlightController::sendTelemetry()
     }
     telemetry.imuMissing = (m_imuStatus == ImuStatus::NotFound);
     telemetry.imuCalibrating = (m_imuStatus == ImuStatus::Calibrating);
-    telemetry.motorTest = m_appTestActive || m_powerTest.isRunning(); // app shows "motors running"
+    telemetry.motorTest = m_appTestActive || m_powerTest.isRunning();
     telemetry.vbatMv = static_cast<uint16_t>(m_battery.volts() * fc_detail::V_TO_MV);
     telemetry.lowBattery = m_battery.isLow();
     if (m_hasChipTemp)
@@ -852,7 +798,6 @@ inline void FlightController::sendTelemetry()
 inline void FlightController::readChipTemperature()
 {
     const bool flying = (m_state == State::Armed) || (m_state == State::Failsafe);
-    // On the ground always read (to re-measure timing). In flight read only if known to be fast.
     if ((!flying) || (!m_tempReadSlow))
     {
         const uint32_t startUs = micros();
@@ -873,13 +818,13 @@ inline void FlightController::updateLed(const uint32_t nowMs) const
     switch (m_state)
     {
         case State::Armed:
-            on = true; // solid on
+            on = true;
             break;
         case State::Failsafe:
-            on = fc_detail::blinkPhase(nowMs, fc_detail::LED_FAILSAFE_HALF_MS); // fast blink 5 Hz
+            on = fc_detail::blinkPhase(nowMs, fc_detail::LED_FAILSAFE_HALF_MS);
             break;
         case State::Error:
-            on = fc_detail::blinkPhase(nowMs, fc_detail::LED_ERROR_HALF_MS); // very fast blink
+            on = fc_detail::blinkPhase(nowMs, fc_detail::LED_ERROR_HALF_MS);
             break;
         case State::Disarmed:
         default:
@@ -887,18 +832,16 @@ inline void FlightController::updateLed(const uint32_t nowMs) const
             const uint32_t phaseMs = nowMs % fc_detail::LED_IDLE_PERIOD_MS;
             if (m_powerTest.isRunning())
             {
-                on = fc_detail::blinkPhase(nowMs, fc_detail::LED_POWER_TEST_HALF_MS); // 2 Hz blink
+                on = fc_detail::blinkPhase(nowMs, fc_detail::LED_POWER_TEST_HALF_MS);
             }
             else if (!imuReady())
             {
-                // MPU missing / calibrating: double flash each second
                 on = (phaseMs < fc_detail::LED_DOUBLE_FLASH_MS) ||
                      ((phaseMs >= (2U * fc_detail::LED_DOUBLE_FLASH_MS)) &&
                       (phaseMs < (3U * fc_detail::LED_DOUBLE_FLASH_MS)));
             }
             else
             {
-                // app connected: short flash each second; no app: 1 Hz blink
                 const uint32_t onMs =
                     m_radio.linkOk(nowMs) ? fc_detail::LED_LINKED_ON_MS : fc_detail::LED_UNLINKED_ON_MS;
                 on = phaseMs < onMs;
@@ -946,7 +889,6 @@ inline const char* FlightController::stateName(const State state)
     return name;
 }
 
-// Serial commands: the rest of FlightController's member functions
 #include "FlightControllerCli.h"
 
-#endif // DRONE_FLIGHT_CONTROLLER_H
+#endif

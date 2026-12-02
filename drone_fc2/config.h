@@ -27,6 +27,12 @@ constexpr float BAT_DIVIDER_RATIO = 2.0f; // battery divider: two equal 100 kΩ 
 constexpr uint32_t SERIAL_BAUD = 115200U;
 constexpr uint32_t STARTUP_DELAY_MS = 1500U;
 
+// ---------- CPU ----------
+// 80 MHz instead of the default 240 MHz: noticeably less current, so smaller battery dips
+// (helps against BROWNOUT resets). Still far more than enough for the 500 Hz loop and WiFi.
+// Valid values: 80, 160, 240.
+constexpr uint32_t CPU_FREQ_MHZ = 80U;
+
 // ---------- Control loop ----------
 constexpr uint32_t LOOP_US = 2000U;               // 500 Hz
 constexpr float MAX_DT_S = 0.01f;                 // clamp larger dt (avoids PID kicks)
