@@ -39,6 +39,13 @@ Version2:
 I think it because the board and battery too weak on C-rate, so volt drop when 4 motor run
 Therefore i buy a cheap drone toy + battery that can fly. Then i remove their board and connect my xiao on top of it to test is it beause my board is the problem or the battery
 
+video test case:
+
+
+https://github.com/user-attachments/assets/a67a8306-4d1c-4b62-9bf0-e6bf257bf67a
+
+
+
 Result: xiao still reset 
 
 
