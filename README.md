@@ -2,6 +2,8 @@
 
 A personal project: a small quadcopter built from scratch, with my own flight firmware and an Android app as the remote control.
 
+Version1: 
+
 ![Drone front](img/drone_front.jpg)
 ![Drone back](img/drone_back.jpg)
 
@@ -29,18 +31,15 @@ Android app ──UDP 50×/s (commands)──▶ XIAO ESP32-S3 ──PWM──�
 The XIAO reads the MPU, combines the gyro and accelerometer (complementary filter), runs a 2-stage PID
 (angle → rotation speed) and mixes the result into 4 motor powers.
 
-## Folders
-| Folder | Content |
-|---|---|
-| `drone_fc2/` | Flight firmware (Arduino, header-only C++). Details: `drone_fc2/README.md` |
-| `android control app/` | Android app (open this folder in Android Studio) |
-| `img/` | Photos |
+Fail: battery 1s volt drop too low when 4 motor drain the power which cause the xiao to reset
 
-## Quick start
-1. **Firmware:** open `drone_fc2/drone_fc2.ino` in Arduino IDE, board **XIAO_ESP32S3**, **USB CDC On Boot: Enabled**, ESP32 core 3.x → Upload.
-2. **App:** open `android control app/` in Android Studio → Run on the phone.
-3. Power the drone, open the app, connect to WiFi **XIAO-Drone** when asked.
+Version2: 
+![Drone v2 ](img/drone%20v2.jpg)
 
-## Status
-Work in progress: firmware and app are working; currently fixing the motor power wiring (voltage drop / resets)
-before the first flight.
+I think it because the board and battery too weak on C-rate, so volt drop when 4 motor run
+Therefore i buy a cheap drone toy + battery that can fly. Then i remove their board and connect my xiao on top of it to test is it beause my board is the problem or the battery
+
+Result: xiao still reset 
+
+
+i think the main problem, is the chip in the board only use to control though controler not as xiao ( which can emit wifi, upd and other task) so it need a lot less power to runing, instead xiao need way more too -> so xiao still reset eventhough everything is correct.
