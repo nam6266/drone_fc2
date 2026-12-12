@@ -71,5 +71,8 @@ result: the battery 2s + all part put a lot of weight on drone, drone 60g + 38.5
 video result:
 
 
-https://github.com/user-attachments/assets/98995396-6a18-46f0-8491-0ed8a312463b
+
+https://github.com/user-attachments/assets/ca81bc63-4f68-4d89-b638-15318a339b8d
+
+
 
