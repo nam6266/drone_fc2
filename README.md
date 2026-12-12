@@ -69,3 +69,7 @@ battery 2s lihv ──▶mpbucket 5v ──▶ XIAO ESP32-S3
 result: the battery 2s + all part put a lot of weight on drone, drone 60g + 38.5g ( battey 2s) = 88.5g. Not idea for 4x 8520 motor( idea is 2:1 so 4x motor 8520 provide about 140 thrust ( if it a brand new one, not so sure from shoppe),so drone should be ~60g to able to fly best)
 
 video result:
+
+
+https://github.com/user-attachments/assets/98995396-6a18-46f0-8491-0ed8a312463b
+
