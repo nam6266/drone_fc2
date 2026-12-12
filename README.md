@@ -50,3 +50,22 @@ Result: xiao still reset
 
 
 i think the main problem, is the chip in the board only use to control though controler not as xiao ( which can emit wifi, upd and other task) so it need a lot less power to runing, instead xiao need way more too -> so xiao still reset eventhough everything is correct.
+
+////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+version3: 
+so instead of solder alot of wire, i draw a pcb board with kidcad, also upgrade battery to 2s
+
+the idea is : use battery 2s with 60c-rate, so when 4 motor drain alot of current from battery, it will not cause the shut down of xiao, also xiao only can handle 5v so mpbucket will sit in and reduce the current from 7.4v to 5v
+
+```
+battery 2s lihv ──▶mpbucket 5v ──▶ XIAO ESP32-S3 
+        
+```
+
+![Pcb front](img/pcb_front.jpg)
+![Pcb back](img/pcb_back.jpg)
+
+result: the battery 2s + all part put a lot of weight on drone, drone 60g + 38.5g ( battey 2s) = 88.5g. Not idea for 4x 8520 motor( idea is 2:1 so 4x motor 8520 provide about 140 thrust ( if it a brand new one, not so sure from shoppe),so drone should be ~60g to able to fly best)
+
+video result:
